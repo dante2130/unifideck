@@ -47,16 +47,18 @@ ACHIEVEMENT_STORES = frozenset({"gog", "epic", "microsoft", "ea"})
 #: strategy that does not exist is worse than no set at all.
 CLOUD_SAVE_STORES = frozenset({"gog", "epic", "ea"})
 
-#: Stores that expose a per-game language list at install time, i.e. those
-#: with a ``get_<store>_game_languages`` RPC.
-LANGUAGE_PICKER_STORES = frozenset({"gog", "epic"})
+#: Stores that expose a per-game language list at install time: GOG through
+#: ``get_gog_game_languages``, the others through ``get_install_languages``
+#: (their store's ``get_install_language_options``). The download worker
+#: passes the picked language only to these.
+LANGUAGE_PICKER_STORES = frozenset({"gog", "epic", "ea"})
 
 #: Stores whose storefront opens in the embedded browser rather than in a
 #: vendor client running inside a Wine prefix. The complement of
 #: ``WRAPPER_STORES`` among the stores that have a storefront at all; kept as
 #: its own set because "has a browser storefront" and "is not a wrapper
 #: store" are not the same claim and a future store could be neither.
-BROWSER_STOREFRONT_STORES = frozenset({"epic", "gog", "amazon", "microsoft", "itch"})
+BROWSER_STOREFRONT_STORES = frozenset({"epic", "gog", "amazon", "microsoft", "itch", "ea"})
 
 #: Stores whose launcher runs the games.map ``exe`` itself (through umu), so an
 #: exe override is that column (``rpc/mixins/executable.py``).
@@ -75,6 +77,21 @@ EXE_OVERRIDE_STORES = EXE_OVERRIDE_DIRECT_STORES | {"epic"}
 #: ownership ribbon (``core/cross_store_ownership``), which words these rows
 #: as "playable" instead. Not a ``capability_flags`` key: no frontend reads it.
 SUBSCRIPTION_LIBRARY_STORES = frozenset({"microsoft"})
+
+#: Stores whose install can be paused: the download is killed and re-run
+#: later, and the store CLI picks up from the data already on disk (legendary
+#: ``.resume``, gogdl ``.gogdl-resume``, maxima ``.maxima-files``, Xodus's
+#: journal; nile skips files that verify). itch and GameVault are absent:
+#: their cancel path deletes the partial data, so a "pause" would restart
+#: from zero. Vendor-client stores are absent: the client owns the download.
+PAUSABLE_STORES = frozenset({"epic", "gog", "amazon", "ea", "microsoft"})
+
+#: Stores whose CLI, after a resume, reports progress over the REMAINING work
+#: only (legendary's percentage, gogdl's written/total). The download worker
+#: re-bases those reports onto where the pause left off.
+RESUME_REPORTS_REMAINING_STORES = frozenset({"epic", "gog"})
+# Neither set is a ``capability_flags`` key: the backend decides
+# (``DownloadItem.can_pause``) and the UI reads the per-item answer.
 
 
 def capability_flags(store: str) -> dict[str, bool]:

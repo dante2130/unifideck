@@ -1,4 +1,8 @@
-"""A fresh install is set up on the latest GE and gets it as its Steam setting.
+"""A fresh install nobody chose a Proton for is set up on the latest GE.
+
+"Nobody chose" means the game's and the global Steam setting are both
+"Default"; a choice in either is what the prefix is set up on, and it is never
+overwritten.
 
 On a Steam Deck Steam's global Steam Play default is Valve's Proton, which
 ships no FFmpeg, so a 32-bit game's H.264 intro crashed it (2026-11-15). Steam's
@@ -16,8 +20,7 @@ import pytest
 
 from unifideck.core.types import InstallResult
 from unifideck.launcher import proton as proton_pkg
-from unifideck.launcher.proton import prefix_setup
-from unifideck.launcher.types.context import LaunchContext
+from unifideck.launcher.proton.infrastructure import selector
 from unifideck.launcher.wrapper_stores import WRAPPER_STORES
 from unifideck.services.download import worker_helpers
 from unifideck.services.download.models import DownloadItem
@@ -36,7 +39,24 @@ def _item(store: str = "ea", *, update: bool = False) -> DownloadItem:
 def latest_ge(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, str]]:
     picks = [_GE]
     monkeypatch.setattr(proton_pkg, "select_managed_ge_proton", lambda: picks[0])
+    monkeypatch.setattr(selector, "chosen_proton", lambda _appid, _key: None)
     return picks
+
+
+@pytest.mark.parametrize("choice", [
+    ("GE-Proton11-11-x86_64", "steam"), ("proton_experimental", "global-default"),
+])
+async def test_a_chosen_proton_is_never_replaced(
+    latest_ge: Any, monkeypatch: pytest.MonkeyPatch, choice: tuple[str, str],
+) -> None:
+    seen = []
+    monkeypatch.setattr(selector, "chosen_proton", lambda appid, key: seen.append((appid, key)) or choice)
+    item = _item()
+    await worker_helpers.pick_new_install_proton(item, gets_prefix_setup=True, launcher_path="/x/launcher")
+
+    assert item.proton_tool is None
+    assert item.steam_app_id != 0
+    assert seen == [(item.steam_app_id, "ea:1")]
 
 
 async def test_a_fresh_install_gets_the_latest_ge(latest_ge: Any) -> None:
@@ -63,29 +83,6 @@ async def test_no_ge_available_leaves_steams_setting_alone(latest_ge: list[tuple
     item = _item()
     await worker_helpers.pick_new_install_proton(item, gets_prefix_setup=True)
     assert item.proton_tool is None
-
-
-def _ctx(tool: str | None) -> LaunchContext:
-    return LaunchContext(
-        store="ea", game_id="1", exe_path=Path("/g"), work_dir=Path("/g"), plugin_dir=Path("/p"), proton_tool=tool,
-    )
-
-
-def test_the_prefix_is_set_up_on_the_chosen_proton(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(proton_pkg, "resolve_proton_path", lambda tool: Path(f"/tools/{tool}/proton"))
-    selected = MagicMock(return_value=(Path("/x/proton"), "proton_experimental"))
-
-    assert prefix_setup._chosen_or_selected(_ctx("GE-Proton11-12"), selected) == (
-        Path("/tools/GE-Proton11-12/proton"), "GE-Proton11-12",
-    )
-    selected.assert_not_called()
-    assert prefix_setup._chosen_or_selected(_ctx(None), selected)[1] == "proton_experimental"
-
-
-def test_a_missing_chosen_proton_falls_back_to_the_selector(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(proton_pkg, "resolve_proton_path", lambda tool: None)
-    selected = MagicMock(return_value=(Path("/x/proton"), "proton_experimental"))
-    assert prefix_setup._chosen_or_selected(_ctx("GE-Proton99-1"), selected)[1] == "proton_experimental"
 
 
 class _Worker(_WorkerMixin):
