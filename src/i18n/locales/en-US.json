@@ -1314,6 +1314,11 @@
     "defaultEdition": "Standard Edition"
   },
   "xboxPc": {
+    "market": {
+      "label": "Xbox PC sync region",
+      "help": "Applies on the next Microsoft sync.",
+      "error": "Could not read or save the Xbox PC sync region."
+    },
     "runtime": {
       "errors": {
         "componentsBusy": "An Xbox PC game is using the components. Close it and try again.",

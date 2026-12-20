@@ -28,6 +28,8 @@ export const rpcRoutes = {
   // Xbox PC titles through our own Xodus build (XboxPcRPCMixin). Every
   // status route answers with the `XboxPcStatus` snapshot.
   getXboxPcStatus: "get_xbox_pc_status",
+  getXboxPcMarket: "get_xbox_pc_market",
+  setXboxPcMarket: "set_xbox_pc_market",
   refreshXboxPcStatus: "refresh_xbox_pc_status",
   setXboxPcEnabled: "set_xbox_pc_enabled",
   installXboxPcRuntime: "install_xbox_pc_runtime",

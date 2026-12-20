@@ -1314,6 +1314,11 @@
     "defaultEdition": "Standaardeditie"
   },
   "xboxPc": {
+    "market": {
+      "label": "Synchronisatieregio voor Xbox PC",
+      "help": "Geldt vanaf de volgende Microsoft-synchronisatie.",
+      "error": "Kan de synchronisatieregio voor Xbox PC niet lezen of opslaan."
+    },
     "runtime": {
       "errors": {
         "componentsBusy": "Een Xbox PC-game gebruikt de componenten. Sluit de game en probeer het opnieuw.",

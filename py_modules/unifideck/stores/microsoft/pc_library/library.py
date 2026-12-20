@@ -48,6 +48,8 @@ from .owned_dlc import OwnedDlc
 from .package_plan import FetchDetailed, fetch_plan_products
 from .rows import (
     META_KEY,
+    STALKER_2_LEGACY,
+    STALKER_2_XPA,
     PcTitle,
     StickyIds,
     classify,
@@ -55,6 +57,7 @@ from .rows import (
     installed_floor,
     installed_overlay,
     merge_with_xcloud,
+    replaces_stalker_2_legacy,
     row_product_ids,
     summarize_roots,
 )
@@ -74,6 +77,18 @@ REFRESH_BUDGET_S = 75.0
 PLAN_MARGIN_S = 5.0
 DEFAULT_MARKET = "US"
 _MARKET_RE = re.compile(r"^[A-Z]{2}\Z")
+MARKET_OVERRIDE_KEY = "stores.microsoft.xbox_pc.market"
+
+
+def normalize_market_override(value: object) -> str | None:
+    """An empty string selects automatic market resolution."""
+    if not isinstance(value, str):
+        return None
+    code = value.strip()
+    if code and (not code.isascii() or not _MARKET_RE.fullmatch(code.upper())):
+        return None
+    return code.upper()
+
 
 LIST_KEPT = "xbox_pc_list_kept"
 SIGNIN_NEEDED = "xbox_pc_signin_needed"
@@ -129,6 +144,13 @@ def _cancel(task: asyncio.Future[Any] | None) -> None:
         task.cancel()
 
 
+@dataclass(frozen=True)
+class PendingPcRead:
+    task: asyncio.Future[Any]
+    market: str
+    automatic_market: str
+
+
 class XboxPcLibrary:
     """The PC half of the Microsoft library."""
 
@@ -161,7 +183,8 @@ class XboxPcLibrary:
     def fallback_market(self) -> str:
         """The market without an xCloud session: the last read, then the
         region of the Unifideck locale, then ``US``."""
-        snap_market = self._snapshot.library().get("market")
+        snapshot = self._snapshot.library()
+        snap_market = snapshot.get("automatic_market")
         parts = (get_unifideck_locale(self._config) or "").replace("_", "-").split("-")
         region = parts[-1].upper() if len(parts) > 1 else ""
         for candidate in (snap_market, region):
@@ -169,13 +192,22 @@ class XboxPcLibrary:
                 return candidate
         return DEFAULT_MARKET
 
-    def resolve_market(self, market: str | None) -> str:
-        """``market`` (the xCloud session's) when valid, else the fallback."""
+    def _automatic_market(self, market: str | None) -> str:
         upper = market.upper() if isinstance(market, str) else ""
         return upper if _MARKET_RE.match(upper) else self.fallback_market()
 
+    def _markets(self, market: str | None) -> tuple[str, str]:
+        automatic = self._automatic_market(market)
+        value = self._config.get(MARKET_OVERRIDE_KEY) if self._config is not None else ""
+        return normalize_market_override(value) or automatic, automatic
+
+    def resolve_market(self, market: str | None) -> str:
+        """Keep the market of a previously selected package for on-demand reads."""
+        upper = market.upper() if isinstance(market, str) else ""
+        return upper if _MARKET_RE.fullmatch(upper) else self._markets(None)[0]
+
     # ── read ─────────────────────────────────────────────────────────────
-    def start_read(self, market: str | None) -> asyncio.Task[Any] | None:
+    def start_read(self, market: str | None) -> PendingPcRead | None:
         """Start the CLI read for ``market``, or None when the feature is off.
 
         The store starts it next to the xCloud read and passes it back to
@@ -183,8 +215,9 @@ class XboxPcLibrary:
         """
         if not self._xbox_pc.enabled():
             return None
-        resolved = self.resolve_market(market)
-        return asyncio.ensure_future(self._cli.library(resolved))
+        resolved, automatic = self._markets(market)
+        task = asyncio.create_task(self._cli.library(resolved))
+        return PendingPcRead(task, resolved, automatic)
 
     def now(self) -> float:
         """The clock the refresh budget is measured on."""
@@ -192,7 +225,7 @@ class XboxPcLibrary:
 
     async def compose(
         self, xcloud: list[Game], *, market: str | None,
-        pending_read: asyncio.Task[Any] | None = None,
+        pending_read: PendingPcRead | None = None,
         started: float | None = None,
     ) -> list[Game]:
         """``xcloud`` with the PC titles and install state added.
@@ -205,17 +238,21 @@ class XboxPcLibrary:
         past the per-store timeout.
         """
         started = self._monotonic() if started is None else started
-        resolved = self.resolve_market(market)
+        task = pending_read.task if pending_read is not None else None
+        if pending_read is None:
+            resolved, automatic = self._markets(market)
+        else:
+            resolved, automatic = pending_read.market, pending_read.automatic_market
         try:
             installed = await self._load_installed()
             if self._xbox_pc.enabled():
-                titles = await self._refresh_titles(resolved, pending_read, started)
+                titles = await self._refresh_titles(resolved, automatic, task, started)
             else:
-                _cancel(pending_read)
+                _cancel(task)
                 titles = self._installed_titles(installed)
             rows = self._assemble(xcloud, titles, installed, resolved)
         finally:
-            _cancel(pending_read)
+            _cancel(task)
         self._xbox_pc.set_library_counts(self.status_counts())
         return rows
 
@@ -239,11 +276,11 @@ class XboxPcLibrary:
         return [t for t in self._snapshot.titles() if {t.entitlement_id, t.target_id} & keep]
 
     async def _refresh_titles(
-        self, market: str, pending_read: asyncio.Task[Any] | None, started: float,
+        self, market: str, automatic: str, task: asyncio.Future[Any] | None, started: float,
     ) -> list[PcTitle]:
         """Fresh titles within the budget, or the last good ones."""
         deadline = started + REFRESH_BUDGET_S
-        task = pending_read or self.start_read(market)
+        task = task or asyncio.create_task(self._cli.library(market))
         try:
             async with asyncio.timeout(max(0.0, deadline - self._monotonic())):
                 outcome = await self._read_titles(task, market, deadline)
@@ -253,10 +290,10 @@ class XboxPcLibrary:
                 "the last good list is kept", REFRESH_BUDGET_S,
             )
             outcome = _kept(LIST_KEPT)
-        return await self._apply(outcome, market)
+        return await self._apply(outcome, market, automatic)
 
     async def _read_titles(
-        self, task: asyncio.Task[Any] | None, market: str, deadline: float,
+        self, task: asyncio.Future[Any] | None, market: str, deadline: float,
     ) -> _Outcome:
         """Read, parse and classify one ``library`` answer."""
         if task is None:
@@ -313,6 +350,14 @@ class XboxPcLibrary:
         if not snap.entries and last:
             logger.warning("[XboxPcLibrary] the Xbox PC list came back empty; the last good list is kept")
             return _kept(LIST_KEPT)
+        if self._snapshot.library().get("market") != snap.market:
+            last = []
+        if any(replaces_stalker_2_legacy(title) for title in titles):
+            # The replacement already has its own installable Store plan.
+            # Keep a partial catalog read from reviving the retired listing.
+            titles = [t for t in titles if t.target_id != STALKER_2_LEGACY]
+            last = [t for t in last if t.target_id != STALKER_2_LEGACY]
+            unknown = unknown - {STALKER_2_LEGACY}
         if snap.skipped == 0 and not unknown:
             return _Outcome(titles=titles, snap=snap, clean=True)
         fresh_ents = {t.entitlement_id for t in titles}
@@ -325,7 +370,7 @@ class XboxPcLibrary:
         merged = titles + [t for t in gaps if t.entitlement_id not in fresh_ents]
         return _Outcome(titles=dedupe_titles(merged), snap=snap)
 
-    async def _apply(self, outcome: _Outcome, market: str) -> list[PcTitle]:
+    async def _apply(self, outcome: _Outcome, market: str, automatic: str) -> list[PcTitle]:
         """Store a fresh outcome, or report a kept one. Returns the titles."""
         if outcome.kept or outcome.snap is None:
             self._stale = True
@@ -335,6 +380,7 @@ class XboxPcLibrary:
         self._stale = not outcome.clean
         self._snapshot.update(
             account_hash=outcome.snap.account_hash, market=market,
+            automatic_market=automatic,
             checked_at=outcome.snap.checked_at, clean=outcome.clean,
             skipped=outcome.snap.skipped, titles=[t.to_meta(market) for t in outcome.titles],
         )
@@ -348,6 +394,14 @@ class XboxPcLibrary:
         """Merge, keep installed rows, overlay install state, remember ids."""
         floor = installed.floor_records()
         sticky = StickyIds.from_sources(self._snapshot.ids(), floor.values())
+        for title in titles:
+            if not replaces_stalker_2_legacy(title):
+                continue
+            legacy_id = sticky.lookup(STALKER_2_LEGACY)
+            if (legacy_id and not sticky.pinned(STALKER_2_LEGACY)
+                    and not sticky.lookup(title.entitlement_id, STALKER_2_XPA)
+                    and all(g.store_game_id != legacy_id for g in xcloud)):
+                sticky.remember(STALKER_2_XPA, legacy_id)
         last = {t.entitlement_id: t for t in self._snapshot.titles()}
         rows = merge_with_xcloud(xcloud, titles, sticky, market)
         rows = installed_floor(rows, floor, sticky, last, market)

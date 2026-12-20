@@ -44,6 +44,10 @@ META_VERSION = 1
 _ACCESS_RANK = {"owned": 0, "gamepass": 1, "unknown_plan": 2, "ea_play": 3, "ubisoft_plus": 4}
 _STATE_RANK = {"ready": 0, "choice": 1, "not_supported": 2}
 _MAX_CHOICES = 128
+# GSC migrated the Windows Edition to Xbox Play Anywhere.
+# https://support.stalker2.com/en-US/kb/article/76/xpa-news
+STALKER_2_LEGACY = "9N3D6V4N58JR"
+STALKER_2_XPA = "9P7ZBF3S7PSS"
 
 
 @dataclass(frozen=True)
@@ -191,6 +195,10 @@ def dedupe_titles(titles: Iterable[PcTitle]) -> list[PcTitle]:
         if old is None or _rank(title) < _rank(old):
             best[title.target_id] = title
     return [best[k] for k in sorted(best)]
+
+
+def replaces_stalker_2_legacy(title: PcTitle) -> bool:
+    return title.target_id == STALKER_2_XPA and title.state == "ready"
 
 
 def classify(

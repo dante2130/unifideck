@@ -924,6 +924,7 @@ function _switcherSignature(g: UnifideckGameInput): string {
 }
 
 let lastSwitcherSignatures: Map<number, string> = new Map();
+let lastXboxPcSizes = new Map<number, number>();
 
 /** C.12 — bump `lib/game-state-version`'s per-appId counter (the one
  *  `AppDetailsPatch`'s `injectStoreSwitcher` keys its element on) for
@@ -984,6 +985,7 @@ export async function loadUnifideckCache(): Promise<void> {
       route: "get_all_unifideck_games",
     });
     const inputs: UnifideckGameInput[] = [];
+    const xboxPcSizes = new Map<number, number>();
     const counts: Record<Exclude<StoreSlug, "steam">, number> = {
       epic: 0,
       gog: 0,
@@ -998,6 +1000,10 @@ export async function loadUnifideckCache(): Promise<void> {
     for (const g of games ?? []) {
       if (g.app_id == null) continue;
       if (!isNonSteamStore(g.store)) continue;
+      const pc = g.metadata?.xbox_pc as { size_bytes?: unknown } | undefined;
+      if (g.store === "microsoft" && pc && !g.installed) {
+        xboxPcSizes.set(g.app_id, typeof pc.size_bytes === "number" ? pc.size_bytes : 0);
+      }
       const steamAppId =
         typeof g.metadata?.steam_app_id === "number"
           ? (g.metadata.steam_app_id as number)
@@ -1023,6 +1029,10 @@ export async function loadUnifideckCache(): Promise<void> {
     // response (0 games) legitimately marks the cache loaded — the
     // library is genuinely empty. Only an RPC *failure* must not latch.
     updateUnifideckCache(inputs);
+    for (const [appId, previous] of lastXboxPcSizes) {
+      if (previous !== xboxPcSizes.get(appId)) invalidateGameSize(appId);
+    }
+    lastXboxPcSizes = xboxPcSizes;
     _bumpDetailPageVersionsOnChange(inputs);
     storeCountSink?.(counts);
     cacheLoaded = true;

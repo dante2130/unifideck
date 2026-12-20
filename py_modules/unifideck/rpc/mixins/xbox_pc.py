@@ -24,6 +24,10 @@ from typing import Any
 from unifideck.launcher.xbox_pc.dlc_records import pending_dlc
 from unifideck.launcher.xbox_pc.layout import is_xodus_store
 from unifideck.rpc.errors import RpcError
+from unifideck.stores.microsoft.pc_library.library import (
+    MARKET_OVERRIDE_KEY,
+    normalize_market_override,
+)
 from unifideck.stores.microsoft.save_status_mixin import NOT_APPLICABLE
 from unifideck.stores.microsoft.xodus.dlc_choice import apply_choice as apply_dlc_choice
 from unifideck.stores.microsoft.xodus.dlc_choice import view_for as dlc_view_for
@@ -38,6 +42,7 @@ class XboxPcRPCMixin:
 
     registry: Any
     sync_service: Any
+    config: Any
     #: ``DownloadRPCMixin._queue_install``, on the same plugin.
     _queue_install: Any
     #: ``DownloadRPCMixin._request_update_scan``, on the same plugin.
@@ -60,6 +65,18 @@ class XboxPcRPCMixin:
         """The cached status."""
         facade = self._xbox_pc()
         return await facade.status() if facade is not None else unavailable_status()
+
+    async def get_xbox_pc_market(self) -> str:
+        """Return the configured market. An empty value selects Automatic."""
+        return normalize_market_override(self.config.get(MARKET_OVERRIDE_KEY)) or ""
+
+    async def set_xbox_pc_market(self, market: str) -> str:
+        """Persist the market for the next Xbox PC library refresh."""
+        normalized = normalize_market_override(market)
+        if normalized is None:
+            raise RpcError("invalid_market")
+        self.config.set(MARKET_OVERRIDE_KEY, normalized)
+        return normalized
 
     async def refresh_xbox_pc_status(self) -> dict[str, Any]:
         """Probe the components and ask Xodus about the account again."""

@@ -35,6 +35,7 @@ PLAN_TTL_S = 24 * 3600
 def _empty() -> dict[str, Any]:
     return {
         "v": _VERSION, "account_hash": None, "market": None, "checked_at": None,
+        "automatic_market": None,
         "clean": False, "skipped": 0, "titles": [], "ids": {}, "notices": [],
         "owned": [],
     }
@@ -64,6 +65,8 @@ class XboxPcSnapshot:
             return _empty()
         data = _empty()
         data.update({k: raw[k] for k in data if k in raw})
+        if "automatic_market" not in raw:
+            data["automatic_market"] = data["market"]
         if not isinstance(data["titles"], list) or not isinstance(data["ids"], dict):
             return _empty()
         if not isinstance(data["notices"], list):

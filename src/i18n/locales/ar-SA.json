@@ -1314,6 +1314,11 @@
     "defaultEdition": "الإصدار القياسي"
   },
   "xboxPc": {
+    "market": {
+      "label": "منطقة مزامنة Xbox PC",
+      "help": "يسري عند مزامنة Microsoft التالية.",
+      "error": "تعذّرت قراءة منطقة مزامنة Xbox PC أو حفظها."
+    },
     "runtime": {
       "errors": {
         "componentsBusy": "تستخدم إحدى ألعاب Xbox PC المكونات حالياً. أغلقها ثم حاول مرة أخرى.",

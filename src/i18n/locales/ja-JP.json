@@ -1314,6 +1314,11 @@
     "defaultEdition": "スタンダードエディション"
   },
   "xboxPc": {
+    "market": {
+      "label": "Xbox PC の同期地域",
+      "help": "次回の Microsoft 同期から適用されます。",
+      "error": "Xbox PC の同期地域を読み込みまたは保存できませんでした。"
+    },
     "runtime": {
       "errors": {
         "componentsBusy": "Xbox PC ゲームがコンポーネントを使用中です。ゲームを終了してから、もう一度お試しください。",

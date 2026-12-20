@@ -14,6 +14,7 @@ The mixin is exercised unwrapped (``@auto_wrap_rpc_methods`` sits on the
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -50,3 +51,23 @@ def test_get_game_info_after_boot_returns_the_record() -> None:
 
     assert asyncio.run(host.get_game_info(7)) == {"app_id": 7, "store": "gog"}
     assert asyncio.run(host.get_game_info(8)) is None
+
+
+def test_xbox_pc_size_follows_catalog_package_under_existing_shortcut(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    host = SyncRPCMixin()
+    host.registry = None
+    row = {
+        "app_id": 7, "store": "microsoft", "store_game_id": "9N3D6V4N58JR",
+        "metadata": {"xbox_pc": {"size_bytes": 184643584}},
+    }
+    host.sync_service = SimpleNamespace(get_game_info=lambda _app_id: row)
+
+    def obsolete_cache(*_args: Any) -> None:
+        pytest.fail("Xbox PC catalog sizes must not use the shortcut-keyed disk cache")
+
+    monkeypatch.setattr("unifideck.rpc.mixins.sync.get_size_cache", obsolete_cache)
+    assert asyncio.run(host.get_game_size_bytes(7)) == 184643584
+    row["metadata"]["xbox_pc"]["size_bytes"] = 174582980608
+    assert asyncio.run(host.get_game_size_bytes(7)) == 174582980608

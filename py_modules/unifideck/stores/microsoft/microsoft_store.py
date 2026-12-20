@@ -31,7 +31,7 @@ from .microsoft_catalog import MicrosoftCatalogReader
 from .microsoft_config import MicrosoftConfig
 from .microsoft_device_auth import MS_AUTH_URL_FILE, MicrosoftDeviceAuth
 from .ownership import MicrosoftOwnershipReader, OwnedFetch
-from .pc_library.library import PC_ONLY, XboxPcLibrary, has_pc_rows
+from .pc_library.library import PC_ONLY, PendingPcRead, XboxPcLibrary, has_pc_rows
 from .save_status_mixin import MicrosoftSaveStatusMixin
 from .session_health import SessionHealth
 from .tokens import MicrosoftTokenManager, TokenState
@@ -57,12 +57,12 @@ class _XcloudRead:
     verdict: GateVerdict | None = None
     market: str | None = None
     #: The Xbox PC library read, started next to the xCloud read.
-    pending: asyncio.Task[Any] | None = None
+    pending: PendingPcRead | None = None
 
 
-def _cancel(task: asyncio.Task[Any] | None) -> None:
-    if task is not None and not task.done():
-        task.cancel()
+def _cancel(pending: PendingPcRead | None) -> None:
+    if pending is not None and not pending.task.done():
+        pending.task.cancel()
 
 
 class MicrosoftStore(MicrosoftAchievementsMixin, MicrosoftSaveStatusMixin, BrowserAuthRebuildMixin, StoreBase):

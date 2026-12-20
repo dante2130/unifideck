@@ -1314,6 +1314,11 @@
     "defaultEdition": "标准版"
   },
   "xboxPc": {
+    "market": {
+      "label": "Xbox PC 同步地区",
+      "help": "下次同步 Microsoft 库时生效。",
+      "error": "无法读取或保存 Xbox PC 同步地区。"
+    },
     "runtime": {
       "errors": {
         "componentsBusy": "有 Xbox PC 游戏正在使用这些组件。请关闭游戏后重试。",

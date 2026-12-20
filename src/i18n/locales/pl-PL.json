@@ -1314,6 +1314,11 @@
     "defaultEdition": "Edycja standardowa"
   },
   "xboxPc": {
+    "market": {
+      "label": "Region synchronizacji Xbox PC",
+      "help": "Ustawienie zadziała przy następnej synchronizacji Microsoft.",
+      "error": "Nie udało się odczytać ani zapisać regionu synchronizacji Xbox PC."
+    },
     "runtime": {
       "errors": {
         "componentsBusy": "Gra Xbox PC korzysta z komponentów. Zamknij ją i spróbuj ponownie.",
