@@ -1314,6 +1314,11 @@
     "defaultEdition": "Edición estándar"
   },
   "xboxPc": {
+    "market": {
+      "label": "Región de sincronización de Xbox PC",
+      "help": "Se aplica en la próxima sincronización con Microsoft.",
+      "error": "No se pudo leer o guardar la región de sincronización de Xbox PC."
+    },
     "runtime": {
       "errors": {
         "componentsBusy": "Un juego de Xbox PC está usando los componentes. Ciérralo e inténtalo de nuevo.",

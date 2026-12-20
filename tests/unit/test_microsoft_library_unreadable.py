@@ -27,6 +27,7 @@ from unifideck.stores.microsoft.library_gate import (
 )
 from unifideck.stores.microsoft.microsoft_catalog import MicrosoftCatalogReader
 from unifideck.stores.microsoft.microsoft_store import MicrosoftStore
+from unifideck.stores.microsoft.pc_library.library import PendingPcRead
 from unifideck.stores.microsoft.session_health import SessionHealth
 from unifideck.stores.microsoft.tokens import TokenState
 
@@ -104,15 +105,16 @@ class _PcLibrary:
         self.extra = extra or []
         self.reads: list[str | None] = []
         self.composed: list[dict[str, Any]] = []
-        self.pending: asyncio.Future[Any] | None = None
+        self.pending: PendingPcRead | None = None
         self.notices: list[str] = []
 
     async def notify_once(self, reason: str) -> None:
         self.notices.append(reason)
 
-    def start_read(self, market: str | None) -> asyncio.Future[Any]:
+    def start_read(self, market: str | None) -> PendingPcRead:
         self.reads.append(market)
-        self.pending = asyncio.get_running_loop().create_future()
+        selected = market or "US"
+        self.pending = PendingPcRead(asyncio.get_running_loop().create_future(), selected, selected)
         return self.pending
 
     def now(self) -> float:
@@ -254,7 +256,7 @@ async def test_a_failed_catalog_cancels_the_pc_read_and_keeps_everything() -> No
     pc = _PcLibrary()
     store = _store(_Service(_ACTIVE, session=_Session()), catalog=_Catalog(RuntimeError("x")), pc=pc)
     assert await store.get_library() is None
-    assert pc.pending is not None and pc.pending.cancelled()
+    assert pc.pending is not None and pc.pending.task.cancelled()
     assert pc.composed == []
 
 
@@ -262,7 +264,7 @@ async def test_an_unreadable_catalog_cancels_the_pc_read() -> None:
     pc = _PcLibrary()
     store = _store(_Service(_ACTIVE, session=_Session()), catalog=_Catalog(None), pc=pc)
     assert await store.get_library() is None
-    assert pc.pending is not None and pc.pending.cancelled()
+    assert pc.pending is not None and pc.pending.task.cancelled()
 
 
 async def test_no_subscription_still_lists_pc_rows_and_says_so() -> None:

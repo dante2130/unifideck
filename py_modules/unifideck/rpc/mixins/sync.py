@@ -246,9 +246,9 @@ class SyncRPCMixin(CleanupRPCMixin):
         * **Installed** (``installed`` + ``install_path``) → on-disk
           size of the install directory, computed off the event loop.
         * **Not installed** → the store adapter's ``get_game_size``
-          download-size lookup. Epic / GOG / Amazon implement it
-          (each with its own cache); Ubisoft / Microsoft return
-          ``None``. Bounded by ``_SIZE_LOOKUP_TIMEOUT_S`` so a slow or
+          download-size lookup. Xbox PC already has a catalog size on the
+          library row. Other lookups are bounded by
+          ``_SIZE_LOOKUP_TIMEOUT_S`` so a slow or
           offline store can't leave the RPC hanging.
 
         Always returns an int (``0`` when unknown) — never raises.
@@ -274,6 +274,13 @@ class SyncRPCMixin(CleanupRPCMixin):
 
         if not store or not game_id:
             return 0
+
+        if store == "microsoft":
+            pc = (info.get("metadata") or {}).get("xbox_pc")
+            if isinstance(pc, dict):
+                # A region change can select a new package under the same shortcut ID.
+                size = pc.get("size_bytes")
+                return size if type(size) is int and size > 0 else 0
 
         # Persistent cache: a not-installed download size is stable, and
         # the live lookup (legendary/gogdl) takes seconds — so cache it

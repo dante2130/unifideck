@@ -1314,6 +1314,11 @@
     "defaultEdition": "스탠다드 에디션"
   },
   "xboxPc": {
+    "market": {
+      "label": "Xbox PC 동기화 지역",
+      "help": "다음 Microsoft 동기화부터 적용됩니다.",
+      "error": "Xbox PC 동기화 지역을 읽거나 저장할 수 없습니다."
+    },
     "runtime": {
       "errors": {
         "componentsBusy": "Xbox PC 게임이 구성 요소를 사용 중입니다. 게임을 종료한 후 다시 시도하세요.",

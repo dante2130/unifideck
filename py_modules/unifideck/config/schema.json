@@ -945,6 +945,10 @@
             "enabled": {
               "type": "boolean"
             },
+            "market": {
+              "type": "string",
+              "pattern": "^([A-Z]{2})?$"
+            },
             "source": {
               "$ref": "#/$defs/nonEmptyString"
             },

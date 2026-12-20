@@ -1,12 +1,12 @@
 /**
- * XboxPcSection: the one QAM toggle for Xbox PC downloads (experimental).
+ * Xbox PC downloads and library settings (experimental).
  *
  * Rendered after `<StoreConnections/>`. Hidden unless the backend reports
  * the feature as available on this build. When the status could not be
  * read it shows that, with a Retry, rather than hiding: a backend failure
  * must not look like the feature is off (rule 8).
  *
- * There is nothing else to set up by hand. Turning it on goes through the
+ * Turning Xbox PC on goes through the
  * unofficial notice once (`enableXboxPc`); after that, with Microsoft
  * connected in Store Connections, the components install and the Xbox PC
  * sign-in window opens by itself, and again at boot or on a manual sync if it
@@ -23,6 +23,7 @@ import { useXboxPcStatus } from "../../hooks/useXboxPcStatus";
 import type { XboxPcStatus } from "../../types/api";
 import { xboxPcErrorText } from "../../lib/xbox-pc-errors";
 import { xboxPcStore } from "../../stores/xbox-pc-store";
+import { XboxPcMarketSetting } from "./XboxPcMarketSetting";
 import {
   disableXboxPc,
   enableXboxPc,
@@ -142,6 +143,7 @@ export const XboxPcSection: FC = () => {
           onChange={(on: boolean) => void onToggle(on)}
         />
       </PanelSectionRow>
+      {status.enabled && <XboxPcMarketSetting />}
     </PanelSection>
   );
 };

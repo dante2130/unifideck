@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from tests.unit.test_xbox_pc_installed import make_game
+from unifideck.config import ConfigManager
 from unifideck.core.types import Events, Game, GameTag
 from unifideck.stores.microsoft.pc_library import library as library_mod
 from unifideck.stores.microsoft.pc_library.entitlements import parse_rfc3339
@@ -227,6 +228,35 @@ async def test_a_running_game_keeps_the_list_without_a_toast(env: SimpleNamespac
     assert env.bus.skipped == []
 
 
+async def test_market_setting_pins_pending_read_and_restores_automatic(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = ConfigManager(user_path=str(env.tmp / "config.json"))
+    library = XboxPcLibrary(None, env.facade, env.cli, cache=env.cache, bus=env.bus,
+                            fetch_products=env.catalog, clock=lambda: NOW)
+    await library.compose([], market="IN")
+    library = XboxPcLibrary(config, env.facade, env.cli, cache=env.cache, bus=env.bus,
+                            fetch_products=env.catalog, clock=lambda: NOW)
+    asked = []
+
+    async def read(market: str) -> SimpleNamespace:
+        asked.append(market)
+        payload = json.loads(env.cli.stdout)
+        payload["market"] = market
+        return SimpleNamespace(status="ok", stdout=json.dumps(payload))
+
+    monkeypatch.setattr(env.cli, "library", read)
+    config.set(library_mod.MARKET_OVERRIDE_KEY, "US")
+    pending = library.start_read("IN")
+    config.set(library_mod.MARKET_OVERRIDE_KEY, "")
+    rows = _by_id(await library.compose([], market="IN", pending_read=pending))
+    assert rows[OWNED].metadata["xbox_pc"]["market"] == "US"
+    assert library.fallback_market() == "IN"
+    rows = _by_id(await library.compose([], market=None))
+    assert rows[OWNED].metadata["xbox_pc"]["market"] == "IN"
+    assert asked == ["US", "IN"]
+
+
 async def test_a_good_read_resets_the_notice(env: SimpleNamespace) -> None:
     env.cli.status = "failed"
     await env.lib.compose([], market="IN")
@@ -246,7 +276,7 @@ async def test_spent_budget_keeps_the_last_list_and_kills_the_read(
     pending = env.lib.start_read("IN")
     rows = await env.lib.compose([], market="IN", pending_read=pending)
     assert {g.store_game_id for g in rows} == {g.store_game_id for g in first}
-    assert env.cli.cancelled and pending is not None and pending.cancelled()
+    assert env.cli.cancelled and pending is not None and pending.task.cancelled()
     assert env.bus.skipped == ["xbox_pc_list_kept"]
 
 

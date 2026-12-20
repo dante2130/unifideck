@@ -65,21 +65,19 @@ async function fetchSize(appId: number, key: string): Promise<number> {
   const existing = inflight.get(key);
   if (existing) return existing;
 
-  const promise = (async () => {
-    const raw = await call<[number], unknown>(
-      rpcRoutes.getGameSizeBytes,
-      appId,
-    );
-    const bytes = unwrapRpcEnvelope<number>(raw, {
-      route: rpcRoutes.getGameSizeBytes,
-      throwing: false,
+  const promise = call<[number], unknown>(rpcRoutes.getGameSizeBytes, appId)
+    .then((raw) => {
+      const bytes = unwrapRpcEnvelope<number>(raw, {
+        route: rpcRoutes.getGameSizeBytes,
+        throwing: false,
+      });
+      const value = typeof bytes === "number" && bytes > 0 ? bytes : 0;
+      if (inflight.get(key) === promise) cache.set(key, value);
+      return value;
+    })
+    .finally(() => {
+      if (inflight.get(key) === promise) inflight.delete(key);
     });
-    const value = typeof bytes === "number" && bytes > 0 ? bytes : 0;
-    cache.set(key, value);
-    return value;
-  })().finally(() => {
-    inflight.delete(key);
-  });
 
   inflight.set(key, promise);
   return promise;

@@ -1314,6 +1314,11 @@
     "defaultEdition": "Standart Sürüm"
   },
   "xboxPc": {
+    "market": {
+      "label": "Xbox PC eşitleme bölgesi",
+      "help": "Bir sonraki Microsoft eşitlemesinde uygulanır.",
+      "error": "Xbox PC eşitleme bölgesi okunamadı veya kaydedilemedi."
+    },
     "runtime": {
       "errors": {
         "componentsBusy": "Bileşenler bir Xbox PC oyunu tarafından kullanılıyor. Oyunu kapatıp tekrar deneyin.",
