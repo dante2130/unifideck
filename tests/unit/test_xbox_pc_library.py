@@ -139,6 +139,33 @@ def _by_id(rows: list[Game]) -> dict[str, Game]:
     return {g.store_game_id: g for g in rows}
 
 
+async def test_stalker_xpa_replaces_legacy_shortcut_after_sync(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    legacy, xpa = "9N3D6V4N58JR", "9P7ZBF3S7PSS"
+    for pid, cid in ((legacy, "51111111-1111-4111-8111-111111111111"),
+                     (xpa, "61111111-1111-4111-8111-111111111111")):
+        monkeypatch.setitem(CATALOG, pid, _product(pid, cid, "S.T.A.L.K.E.R. 2"))
+    package = CATALOG[xpa]["DisplaySkuAvailabilities"][0]["Sku"]["Properties"]["Packages"][0]
+    package["MaxDownloadSizeInBytes"] = 150_000_000_000
+    payload = json.loads(env.cli.stdout)
+    owned = next(row for row in payload["entitlements"] if row["productId"] == OWNED)
+    payload["entitlements"] = [dict(owned, productId=legacy)]
+    env.cli.stdout = json.dumps(payload)
+    initial = _by_id(await env.lib.compose([], market="IN"))
+    assert initial[legacy].metadata["xbox_pc"]["target_id"] == legacy
+    assert xpa not in env.catalog.asked
+
+    payload["entitlements"].append(dict(owned, productId=xpa))
+    env.cli.stdout = json.dumps(payload)
+    rows = _by_id(await env.lib.compose([_xcloud(xpa)], market="IN"))
+    assert set(rows) == {legacy}
+    assert rows[legacy].metadata["xbox_pc"]["target_id"] == xpa
+    restarted = env.make()
+    assert restarted.title_for(legacy)["product_id"] == xpa
+    assert restarted.size_for(legacy) == 150_000_000_000
+
+
 async def test_clean_read_lists_merged_pc_only_and_not_supported_rows(env: SimpleNamespace) -> None:
     rows = _by_id(await env.lib.compose([_xcloud("9pk087lngjc5", "Balatro")], market="IN"))
     balatro = rows["9pk087lngjc5"]

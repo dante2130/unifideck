@@ -48,6 +48,8 @@ from .owned_dlc import OwnedDlc
 from .package_plan import FetchDetailed, fetch_plan_products
 from .rows import (
     META_KEY,
+    STALKER_2_LEGACY,
+    STALKER_2_XPA,
     PcTitle,
     StickyIds,
     classify,
@@ -55,6 +57,7 @@ from .rows import (
     installed_floor,
     installed_overlay,
     merge_with_xcloud,
+    replaces_stalker_2_legacy,
     row_product_ids,
     summarize_roots,
 )
@@ -313,6 +316,12 @@ class XboxPcLibrary:
         if not snap.entries and last:
             logger.warning("[XboxPcLibrary] the Xbox PC list came back empty; the last good list is kept")
             return _kept(LIST_KEPT)
+        if any(replaces_stalker_2_legacy(title) for title in titles):
+            # The replacement already has its own installable Store plan.
+            # Keep a partial catalog read from reviving the retired listing.
+            titles = [t for t in titles if t.target_id != STALKER_2_LEGACY]
+            last = [t for t in last if t.target_id != STALKER_2_LEGACY]
+            unknown = unknown - {STALKER_2_LEGACY}
         if snap.skipped == 0 and not unknown:
             return _Outcome(titles=titles, snap=snap, clean=True)
         fresh_ents = {t.entitlement_id for t in titles}
@@ -348,6 +357,14 @@ class XboxPcLibrary:
         """Merge, keep installed rows, overlay install state, remember ids."""
         floor = installed.floor_records()
         sticky = StickyIds.from_sources(self._snapshot.ids(), floor.values())
+        for title in titles:
+            if not replaces_stalker_2_legacy(title):
+                continue
+            legacy_id = sticky.lookup(STALKER_2_LEGACY)
+            if (legacy_id and not sticky.pinned(STALKER_2_LEGACY)
+                    and not sticky.lookup(title.entitlement_id, STALKER_2_XPA)
+                    and all(g.store_game_id != legacy_id for g in xcloud)):
+                sticky.remember(STALKER_2_XPA, legacy_id)
         last = {t.entitlement_id: t for t in self._snapshot.titles()}
         rows = merge_with_xcloud(xcloud, titles, sticky, market)
         rows = installed_floor(rows, floor, sticky, last, market)
